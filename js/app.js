@@ -530,6 +530,7 @@
       clearWeatherDisplay();
       setLoadingState(false);
       setStatus("");
+      // Clear the in-progress header text so no loading indicator remains after a failed search.
       elements.cityName.textContent = trimmed;
       elements.localTime.textContent = "Conditions unavailable";
       elements.currentCondition.textContent = "Conditions unavailable";
