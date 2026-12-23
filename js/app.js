@@ -273,8 +273,6 @@
     elements.highTemperature.textContent = "—";
     elements.lowTemperature.textContent = "—";
     elements.currentIcon.innerHTML = "";
-    elements.currentIcon.hidden = true;
-    elements.heroIconUse.removeAttribute("href");
     setPlaceholder("Loading live weather…");
     setLoadingState(true);
     setBadge("loading");
@@ -295,7 +293,7 @@
   }
 
   function renderDetails(weather) {
-    const c = weather.current || {};
+    const c = weather.current;
     const today = weather.daily[0] || {};
     const windUnit = c.windSpeedUnit || "km/h";
     const pressureUnit = c.pressureUnit || "hPa";
@@ -363,8 +361,7 @@
   function renderWeather() {
     if (!currentWeather || !currentLocation) return;
 
-    const c = currentWeather.current || {};
-    const hasCurrent = Number.isFinite(c.weatherCode);
+    const c = currentWeather.current;
     const today = currentWeather.daily[0] || {};
     const condition = API.describeWeatherCode(c.weatherCode);
     const observedTime = formatClock(currentWeather.observedAt);
@@ -377,27 +374,20 @@
     elements.countryCode.hidden = !currentLocation.countryCode;
     elements.localTime.textContent = observedTime
       ? `${region ? `${region} · ` : ""}Local time ${observedTime}`
-      : `${region ? `${region} · ` : ""}${hasCurrent ? "Live conditions" : "Current conditions unavailable"}`;
+      : `${region || "Live conditions"}`;
     if (currentWeather.timezone) {
       elements.localTime.title = `Time zone: ${currentWeather.timezone}`;
     } else {
       elements.localTime.removeAttribute("title");
     }
 
-    elements.currentCondition.textContent = hasCurrent ? condition.label : "Conditions unavailable";
+    elements.currentCondition.textContent = condition.label;
     elements.currentTemperature.textContent = temperatureLabel(c.temperature);
     elements.feelsLike.textContent = temperatureLabel(c.feelsLike);
     elements.highTemperature.textContent = temperatureLabel(today.high);
     elements.lowTemperature.textContent = temperatureLabel(today.low);
-    if (hasCurrent) {
-      elements.heroIconUse.setAttribute("href", `assets/icons/weather-icons.svg#${condition.icon}`);
-      elements.currentIcon.innerHTML = localIcon(condition.icon);
-      elements.currentIcon.hidden = false;
-    } else {
-      elements.heroIconUse.removeAttribute("href");
-      elements.currentIcon.innerHTML = "";
-      elements.currentIcon.hidden = true;
-    }
+    elements.heroIconUse.setAttribute("href", `assets/icons/weather-icons.svg#${condition.icon}`);
+    elements.currentIcon.innerHTML = localIcon(condition.icon);
 
     renderDetails(currentWeather);
     renderForecast(currentWeather.daily);
@@ -457,7 +447,6 @@
 
   async function loadWeatherForLocation(location, context) {
     const { runId, signal } = context;
-    if (runId !== requestSequence) return;
     lastAttemptedLocation = location;
     lastFailedQuery = null;
     setStatus(`Loading weather for ${location.name}…`);
@@ -468,9 +457,7 @@
       let weather = getCached(weatherCache, key);
       if (!weather) {
         weather = await API.fetchWeather(location, { signal });
-        if (weather.errors.length === 0) {
-          setCached(weatherCache, key, weather, WEATHER_CACHE_TTL);
-        }
+        setCached(weatherCache, key, weather, WEATHER_CACHE_TTL);
       }
       if (runId !== requestSequence) return;
 
@@ -478,19 +465,10 @@
       currentWeather = weather;
       renderWeather();
       setLoadingState(false);
+      setBadge("live");
       setStatus("");
       hideErrors();
-      if (weather.current) setBadge("live");
-      else setBadge("error");
-      if (weather.errors.length > 0) {
-        const firstError = weather.errors[0].error;
-        const message = weather.errors
-          .map((item) => `${item.section}: ${item.error.message}`)
-          .join(" ");
-        showWeatherError({ skycastType: firstError.skycastType, message }, location.name);
-        if (weather.current) setBadge("live");
-      }
-      if (context.recordRecent && (weather.current || weather.daily.length > 0)) addRecentCity(location);
+      if (context.recordRecent) addRecentCity(location);
       if (context.clearInput) {
         elements.searchInput.value = "";
         elements.searchInput.removeAttribute("aria-invalid");
