@@ -20,9 +20,13 @@
 
   const WEATHER_CACHE_TTL = 10 * 60 * 1000;
   const GEOCODE_CACHE_TTL = 24 * 60 * 60 * 1000;
+  const UNIT_STORAGE_KEY = "skycast-unit";
+  const RECENT_STORAGE_KEY = "skycast-recent-searches";
 
   const detailCards = [
     { key: "humidity", label: "Humidity", icon: "humidity", description: "Relative humidity" },
+    { key: "pressure", label: "Pressure", icon: "pressure", description: "Atmospheric pressure" },
+    { key: "uv", label: "UV index", icon: "uv", description: "Sun exposure" },
     { key: "wind", label: "Wind speed", icon: "wind-detail", description: "Current wind" },
     { key: "direction", label: "Wind direction", icon: "compass", description: "Wind is coming from" },
     { key: "visibility", label: "Visibility", icon: "visibility", description: "Distance you can see" },
@@ -32,6 +36,8 @@
 
   const iconMarkup = {
     humidity: '<path d="M12 3.5S6.5 10 6.5 14.5a5.5 5.5 0 0 0 11 0C17.5 10 12 3.5 12 3.5Z"/><path d="M9.5 15.5a2.5 2.5 0 0 0 2.5 2.5"/>',
+    pressure: '<path d="M4.5 16a9 9 0 1 1 15 0"/><path d="m12 13 3.5-4"/><circle cx="12" cy="13.5" r="1.5"/><path d="M6.5 18.5h11"/>',
+    uv: '<circle cx="12" cy="15" r="4"/><path d="M12 3v3M5.6 6.6l2.1 2.1m8.6-2.1-2.1 2.1M2.5 15h2.2m14.6 0h2.2"/>',
     "wind-detail": '<path d="M3 8h13a3 3 0 1 0-2.9-3.8M3 12h17a2.5 2.5 0 1 1-2.4 3.2M3 16h9a2.5 2.5 0 1 1-2.4 3.2"/>',
     compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2.3 4.7-4.7 2.3 2.3-4.7 4.7-2.3Z"/>',
     visibility: '<path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/>',
@@ -71,14 +77,62 @@
   const geocodeCache = new Map();
   const weatherCache = new Map();
 
-  let selectedUnit = "celsius";
+  let selectedUnit = readStoredUnit();
   let currentLocation = null;
   let currentWeather = null;
   let lastAttemptedLocation = DEFAULT_LOCATION;
+  let lastFailedQuery = null;
   let currentMatches = [];
-  let recentCities = [];
+  let recentCities = readStoredRecent();
   let activeController = null;
   let requestSequence = 0;
+
+  function readStoredUnit() {
+    try {
+      const stored = localStorage.getItem(UNIT_STORAGE_KEY);
+      return stored === "fahrenheit" ? "fahrenheit" : "celsius";
+    } catch (error) {
+      console.warn("Could not read the saved temperature unit.", error);
+      return "celsius";
+    }
+  }
+
+  function saveStoredUnit(unit) {
+    try {
+      localStorage.setItem(UNIT_STORAGE_KEY, unit);
+    } catch (error) {
+      console.warn("Could not save the temperature unit.", error);
+    }
+  }
+
+  function readStoredRecent() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(RECENT_STORAGE_KEY) || "[]");
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter((city) => city && typeof city.name === "string" && Number.isFinite(city.latitude) && Number.isFinite(city.longitude))
+        .slice(0, 5)
+        .map((city) => ({
+          id: city.id != null ? String(city.id) : `${city.latitude},${city.longitude}`,
+          name: city.name,
+          country: typeof city.country === "string" ? city.country : "",
+          countryCode: typeof city.countryCode === "string" ? city.countryCode : "",
+          admin1: typeof city.admin1 === "string" ? city.admin1 : "",
+          latitude: city.latitude,
+          longitude: city.longitude
+        }));
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function saveStoredRecent(cities) {
+    try {
+      localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(cities));
+    } catch (error) {
+      console.warn("Could not save recent searches.", error);
+    }
+  }
 
   function escapeHtml(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, (character) => ({
@@ -224,16 +278,33 @@
     setBadge("loading");
   }
 
+  function uvLabel(uv) {
+    if (!Number.isFinite(uv)) return "Sun exposure";
+    if (uv < 3) return "Low";
+    if (uv < 6) return "Moderate";
+    if (uv < 8) return "High";
+    if (uv < 11) return "Very high";
+    return "Extreme";
+  }
+
+  function formatUv(uv) {
+    if (!Number.isFinite(uv)) return "—";
+    return Number.isInteger(uv) ? String(uv) : uv.toFixed(1);
+  }
+
   function renderDetails(weather) {
     const c = weather.current;
     const today = weather.daily[0] || {};
     const windUnit = c.windSpeedUnit || "km/h";
+    const pressureUnit = c.pressureUnit || "hPa";
     const direction = API.windDirectionLabel(c.windDirection);
     const sunrise = formatClock(today.sunrise);
     const sunset = formatClock(today.sunset);
 
     const values = {
       humidity: c.humidity == null ? "—" : `${Math.round(c.humidity)}%`,
+      pressure: c.pressure == null ? "—" : `${Math.round(c.pressure)} ${pressureUnit}`,
+      uv: formatUv(c.uvIndex),
       wind: c.windSpeed == null ? "—" : `${Math.round(c.windSpeed)} ${windUnit}`,
       direction: direction || "—",
       visibility: c.visibility == null
@@ -246,6 +317,7 @@
     };
 
     const descriptions = {
+      uv: uvLabel(c.uvIndex),
       direction: Number.isFinite(c.windDirection) ? `From ${Math.round(c.windDirection)}°` : "Wind is coming from",
       precipitation: today.precipitationProbability == null ? "Chance of rain" : "Chance of rain today"
     };
@@ -342,6 +414,7 @@
 
   function addRecentCity(location) {
     recentCities = [location, ...recentCities.filter((recent) => recent.id !== location.id)].slice(0, 5);
+    saveStoredRecent(recentCities);
     renderRecentSearches();
   }
 
@@ -375,6 +448,7 @@
   async function loadWeatherForLocation(location, context) {
     const { runId, signal } = context;
     lastAttemptedLocation = location;
+    lastFailedQuery = null;
     setStatus(`Loading weather for ${location.name}…`);
     setLocationHeader(location);
 
@@ -401,9 +475,13 @@
       }
     } catch (error) {
       if (error.skycastType === "cancelled" || runId !== requestSequence) return;
-      currentWeather = null;
-      elements.currentCondition.textContent = "Conditions unavailable";
+      clearWeatherDisplay();
       setPlaceholder("Weather information is unavailable.");
+      elements.cityName.textContent = location.name;
+      elements.countryCode.textContent = location.countryCode || "—";
+      elements.countryCode.hidden = !location.countryCode;
+      elements.localTime.textContent = "Conditions unavailable";
+      elements.currentCondition.textContent = "Conditions unavailable";
       setLoadingState(false);
       setStatus("");
       showWeatherError(error, location.name);
@@ -419,6 +497,7 @@
     }
 
     currentMatches = [];
+    lastFailedQuery = trimmed;
     const { runId, signal } = beginRequest();
     hideErrors();
     elements.locationMatches.hidden = true;
@@ -527,6 +606,10 @@
   });
 
   elements.retryButton.addEventListener("click", () => {
+    if (lastFailedQuery) {
+      searchCity(lastFailedQuery);
+      return;
+    }
     const { runId, signal } = beginRequest();
     hideErrors();
     elements.locationMatches.hidden = true;
@@ -538,6 +621,7 @@
   elements.unitButtons.forEach((button) => {
     button.addEventListener("click", () => {
       selectedUnit = button.dataset.unit;
+      saveStoredUnit(selectedUnit);
       elements.unitButtons.forEach((unitButton) => {
         const selected = unitButton === button;
         unitButton.classList.toggle("is-selected", selected);
@@ -558,6 +642,12 @@
 
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
     if (elements.themeSelect.value === "system") applyTheme("system");
+  });
+
+  elements.unitButtons.forEach((button) => {
+    const selected = button.dataset.unit === selectedUnit;
+    button.classList.toggle("is-selected", selected);
+    button.setAttribute("aria-pressed", String(selected));
   });
 
   renderRecentSearches();

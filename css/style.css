@@ -4,7 +4,7 @@
   --surface: #ffffff;
   --surface-soft: #f8fbff;
   --text: #192b45;
-  --muted: #78889d;
+  --muted: #63758d;
   --line: #e6edf5;
   --blue: #428ce8;
   --blue-dark: #2874d2;
@@ -720,8 +720,28 @@ a:focus-visible {
 
 .details-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
+}
+
+@media (max-width: 960px) {
+  .details-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .forecast-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .forecast-card {
+    min-height: 168px;
+  }
+
+  .forecast-card:last-child {
+    grid-column: 1 / -1;
+    min-height: 130px;
+  }
 }
 
 .detail-card {
@@ -907,10 +927,6 @@ a:focus-visible {
   .current-art {
     right: 3%;
     opacity: .65;
-  }
-
-  .details-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .forecast-grid {
@@ -1107,16 +1123,18 @@ a:focus-visible {
   }
 
   .forecast-grid {
-    grid-template-columns: repeat(5, minmax(96px, 1fr));
-    overflow-x: auto;
-    margin: 0 -16px;
-    padding: 2px 16px 10px;
-    scrollbar-width: thin;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
 
   .forecast-card {
-    min-height: 175px;
+    min-height: 168px;
     padding: 14px 8px;
+  }
+
+  .forecast-card:last-child {
+    grid-column: 1 / -1;
+    min-height: 120px;
   }
 
   .forecast-day {
@@ -1124,7 +1142,7 @@ a:focus-visible {
   }
 
   .forecast-condition {
-    font-size: 8px;
+    font-size: 9px;
   }
 
   .forecast-temperatures {

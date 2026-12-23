@@ -21,7 +21,10 @@
     "wind_speed_10m",
     "wind_direction_10m",
     "visibility",
-    "is_day"
+    "is_day",
+    "pressure_msl",
+    "surface_pressure",
+    "uv_index"
   ].join(",");
 
   const DAILY_VARIABLES = [
@@ -243,6 +246,11 @@
       precipitationProbability: numberOrNull(daily.precipitation_probability_max && daily.precipitation_probability_max[index])
     }));
 
+    const units = data.current_units && typeof data.current_units === "object" ? data.current_units : {};
+    const pressure = numberOrNull(current.pressure_msl) != null
+      ? numberOrNull(current.pressure_msl)
+      : numberOrNull(current.surface_pressure);
+
     return {
       observedAt: stringOrNull(current.time),
       timezone: stringOrNull(data.timezone),
@@ -252,9 +260,12 @@
         humidity: numberOrNull(current.relative_humidity_2m),
         weatherCode: numberOrNull(current.weather_code),
         windSpeed: numberOrNull(current.wind_speed_10m),
-        windSpeedUnit: stringOrNull(data.current_units && data.current_units.wind_speed_10m) || "km/h",
+        windSpeedUnit: stringOrNull(units.wind_speed_10m) || "km/h",
         windDirection: numberOrNull(current.wind_direction_10m),
-        visibility: numberOrNull(current.visibility)
+        visibility: numberOrNull(current.visibility),
+        pressure,
+        pressureUnit: stringOrNull(units.pressure_msl) || stringOrNull(units.surface_pressure) || "hPa",
+        uvIndex: numberOrNull(current.uv_index)
       },
       daily: days
     };

@@ -1,6 +1,6 @@
 # Skycast
 
-Skycast is a responsive, frontend-only weather dashboard built with HTML, CSS, and vanilla JavaScript. Stage 2 displays live weather and a five-day forecast from the [Open-Meteo](https://open-meteo.com/) API. No API key is required for Open-Meteo's free non-commercial tier.
+Skycast is a responsive, frontend-only weather dashboard built with HTML, CSS, and vanilla JavaScript. It displays live current weather, detailed conditions, and a five-day forecast from the [Open-Meteo](https://open-meteo.com/) API. No API key is required for Open-Meteo's free non-commercial tier.
 
 The project is a static site: `index.html` sits at the project root, all styling, scripts, and icons are local, and no build step, framework, or server-side code is required.
 
@@ -10,10 +10,10 @@ The project is a static site: `index.html` sits at the project root, all styling
 - City search with alternative location matches for ambiguous names.
 - Celsius / Fahrenheit switch applied consistently to every temperature.
 - System, Light, and Dark colour themes (manual choice saved in local storage).
-- Detail cards for feels-like, humidity, wind speed and direction, visibility, precipitation chance, and sunrise/sunset.
-- Recent searches for the current browser session.
-- Loading, error, and retry states, in-memory caching, and protection against stale responses.
-- Responsive layout for desktop and mobile screens, with accessible landmarks and controls.
+- Detail cards for humidity, atmospheric pressure, UV index, wind speed and direction, visibility, precipitation chance, and sunrise/sunset (plus feels-like and daily high/low in the current weather card).
+- Recent city searches (up to 5) and the selected temperature unit stored locally in the browser; no personal information is stored.
+- Independent loading, error, and retry states, in-memory caching, and protection against stale responses.
+- Responsive layout for mobile, tablet, and desktop with accessible landmarks, labels, focus states, and reduced-motion support.
 
 ## Technology stack
 
@@ -76,22 +76,22 @@ Documentation: [Weather Forecast API](https://open-meteo.com/en/docs) and [Geoco
 
 The selected location's latitude and longitude are sent to the Forecast API with:
 
-- `current`: `temperature_2m`, `apparent_temperature`, `relative_humidity_2m`, `weather_code`, `wind_speed_10m`, `wind_direction_10m`, `visibility`, `is_day`
+- `current`: `temperature_2m`, `apparent_temperature`, `relative_humidity_2m`, `weather_code`, `wind_speed_10m`, `wind_direction_10m`, `visibility`, `is_day`, `pressure_msl`, `surface_pressure`, `uv_index`
 - `daily`: `weather_code`, `temperature_2m_max`, `temperature_2m_min`, `sunrise`, `sunset`, `precipitation_probability_max`
 - `timezone=auto`, `forecast_days=5`, `temperature_unit=celsius`, `wind_speed_unit=kmh`
 
-Open-Meteo returns numeric WMO weather interpretation codes; `js/weather-api.js` maps the documented codes (0–99) to plain-text descriptions and the existing local SVG weather icons. Wind direction in degrees is mapped to a compass direction, visibility is converted from metres to kilometres, and sunrise/sunset plus the current observation time are formatted in the location's local time.
+Open-Meteo returns numeric WMO weather interpretation codes; `js/weather-api.js` maps the documented codes (0–99) to plain-text descriptions and the existing local SVG weather icons. Wind direction in degrees is mapped to a compass direction, visibility is converted from metres to kilometres, pressure is shown in hPa (preferring sea-level pressure with a surface-pressure fallback), UV index is labelled Low to Extreme, and sunrise/sunset plus the current observation time are formatted in the location's local time.
 
-All temperatures are kept in Celsius internally and converted only when rendering, so the °C/°F switch applies consistently to current temperature, feels-like, daily high/low, and every forecast high/low.
+All temperatures are kept in Celsius internally and converted only when rendering, so the °C/°F switch applies consistently to current temperature, feels-like, daily high/low, and every forecast high/low without making another API request.
 
-Geocoding results are cached for 24 hours and forecast results for 10 minutes in page memory. In-flight requests are aborted when a new search starts, and a request sequence guard prevents a slow, outdated response from overwriting a newer one. During loading or after a failure, weather values are cleared to dashes and marked `UPDATING` / `NO DATA` so stale data is never presented as current. Missing API fields render as `—`; network failures, timeouts, and HTTP/API errors show friendly messages with a Retry button.
+Geocoding results are cached for 24 hours and forecast results for 10 minutes in page memory. Each request has a 20-second timeout and retries once after a short delay on transient timeout/network failures; in-flight requests are aborted when a new search starts, and a request sequence guard prevents a slow, outdated response from overwriting a newer one. During loading or after a failure, weather values are cleared to dashes and marked `UPDATING` / `NO DATA` so stale data is never presented as current alongside an error banner, and loading indicators are always stopped. Missing API fields render as `—`; network failures, timeouts, and HTTP/API errors show friendly messages with a Retry button that repeats the failed city search or location request.
 
 ## Interactions
 
 - Search any city worldwide using the Open-Meteo Geocoding API; pick from alternative matches when a name is ambiguous.
 - Switch between Celsius and Fahrenheit; every displayed temperature uses the same conversion.
-- Choose System, Light, or Dark appearance. Manual selections are saved in local storage.
-- Select a recent city to reload its live weather using saved coordinates. Recent searches are kept for the current page session only.
+- Choose System, Light, or Dark appearance and follow operating-system theme changes in System mode. Manual selections are saved in local storage.
+- Select a recent city to reload its live weather using saved coordinates. Up to five recent searches are saved in local storage; only city name and coordinates are stored.
 - On first load, live weather is shown for Wellington, New Zealand (coordinates only; no sample weather data is bundled).
 
 ## Known limitations
@@ -99,34 +99,37 @@ Geocoding results are cached for 24 hours and forecast results for 10 minutes in
 - An internet connection and access to `api.open-meteo.com` and `geocoding-api.open-meteo.com` are required; the dashboard cannot show live weather offline.
 - Open-Meteo's free non-commercial API has usage limits and provides model-based forecasts (estimates), not official observations. Attribution to Open-Meteo is included in the footer.
 - Weather and observation times reflect the most recent model run and the fixed UTC offset returned for the location; daylight-saving transitions within the forecast window are not recalculated client-side.
-- Some locations or models may omit optional fields (such as visibility or precipitation probability); those cards display `—`.
-- No browser geolocation, automatic refresh/polling, weather alerts, or persistent search history. Search history resets on page reload.
+- Some locations or models may omit optional fields (such as visibility, pressure, UV index, or precipitation probability); those cards display `—`.
+- On very slow connections, each request may take up to 20 seconds and be retried once before an error is shown.
+- No browser geolocation, automatic refresh/polling, or weather alerts. Recent searches and preferences are stored in localStorage and clear if browser site data is cleared.
 - Opening `index.html` directly via `file://` works in most browsers for API requests, but a local static server is recommended for the local SVG icon sprite.
 
 ## Deploy to GitHub and Vercel
 
-### 1. Push the project to GitHub
+### 1. Push changes to the existing GitHub repository
 
-No Git repository or remote is configured in the project folder yet. From the `Skycast` folder:
+The project is already connected to `https://github.com/Ojimz01/Skycast` on the `main` branch. From the `Skycast` folder:
 
 ```powershell
 cd "C:\Users\OJIMZ\Desktop\Skycast"
-git init
+git status
 git add .
-git commit -m "Initial Skycast static weather dashboard"
+git commit -m "Describe your changes"
+git push origin main
 ```
 
-Create a new empty repository on [GitHub](https://github.com/new) (no README, license, or `.gitignore` generated by GitHub, to avoid merge conflicts), then connect and push it:
+To set up a fresh clone of this repository locally instead:
 
 ```powershell
-git remote add origin https://github.com/<your-username>/<your-repository>.git
-git branch -M main
-git push -u origin main
+git clone https://github.com/Ojimz01/Skycast.git
+cd Skycast
 ```
 
-`.gitignore` already excludes `node_modules/`, `.env` and `.env.*` files, credentials/keys, build outputs, temporary files, and local editor/Vercel artifacts. Keep API keys and credentials out of the repository; Skycast does not need any.
+`.gitignore` excludes `node_modules/`, `.env` and `.env.*` files, credentials/keys, build outputs, temporary files, and local editor/Vercel artifacts. Keep API keys and credentials out of the repository; Skycast does not need any.
 
-### 2. Import into Vercel
+### 2. Vercel deployment
+
+The existing Vercel project (`https://skycast-ojimz.vercel.app/`) is connected to the `main` branch of `Ojimz01/Skycast` and redeploys automatically on every push. If you need to recreate the static deployment in Vercel:
 
 1. Sign in to [Vercel](https://vercel.com) and choose **Add New… → Project**.
 2. Under **Import Git Repository**, select the GitHub repository you just created (if needed, install/authorize the Vercel GitHub app and grant access to that repository).
