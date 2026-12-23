@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="brand-cloud" viewBox="0 0 32 32">
+    <path d="M8.2 23.5h15a5.3 5.3 0 0 0 .4-10.6 8 8 0 0 0-15-1.6 6.1 6.1 0 0 0-.4 12.2Z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/>
+    <path d="m13 26-1 2m8-2-1 2" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"/>
+  </symbol>
+  <symbol id="search" viewBox="0 0 24 24">
+    <circle cx="10.8" cy="10.8" r="6.8" fill="none" stroke="currentColor" stroke-width="1.8"/>
+    <path d="m16 16 4.2 4.2" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"/>
+  </symbol>
+  <symbol id="theme" viewBox="0 0 24 24">
+    <path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.6 8.6 0 1 0 20.2 15.4Z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"/>
+    <path d="M16.5 3v4m-2-2h4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"/>
+  </symbol>
+  <symbol id="sun" viewBox="0 0 64 64">
+    <circle cx="32" cy="32" r="11" fill="currentColor"/>
+    <path d="M32 5v8m0 38v8M5 32h8m38 0h8M12.9 12.9l5.7 5.7m26.8 26.8 5.7 5.7m0-38.2-5.7 5.7m-26.8 26.8-5.7 5.7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="4"/>
+  </symbol>
+  <symbol id="cloud" viewBox="0 0 64 64">
+    <path d="M17 49h32a11 11 0 0 0 .5-22 17 17 0 0 0-32.3-2.7A12.5 12.5 0 0 0 17 49Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="partly-cloudy" viewBox="0 0 64 64">
+    <circle cx="25" cy="24" r="11" fill="currentColor"/>
+    <path d="M25 5v5m0 28v5M6 24h5m28 0h5M11.6 10.6l3.6 3.6m19.6 19.6 3.6 3.6m0-27.2-3.6 3.6m-19.6 19.6-3.6 3.6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="3"/>
+    <path d="M19 53h29a10 10 0 0 0 .4-20 15.5 15.5 0 0 0-29.4-2.4A11.4 11.4 0 0 0 19 53Z" fill="currentColor" stroke="var(--weather-cutout, #fff)" stroke-width="2"/>
+  </symbol>
+  <symbol id="rain" viewBox="0 0 64 64">
+    <path d="M14 37h35a10 10 0 0 0 .4-20 15.5 15.5 0 0 0-29.4-2.4A11.4 11.4 0 0 0 14 37Z" fill="currentColor"/>
+    <path d="m22 44-3 7m17-7-3 7m17-7-3 7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="4"/>
+  </symbol>
+  <symbol id="storm" viewBox="0 0 64 64">
+    <path d="M14 36h35a10 10 0 0 0 .4-20A15.5 15.5 0 0 0 20 13.6 11.4 11.4 0 0 0 14 36Z" fill="currentColor"/>
+    <path d="m34 36-9 13h8l-3 11 13-17h-9l5-7" fill="currentColor" stroke="currentColor" stroke-linejoin="round" stroke-width="2"/>
+  </symbol>
+  <symbol id="wind" viewBox="0 0 64 64">
+    <path d="M8 23h35a7 7 0 1 0-6.8-8.5M8 32h45a6 6 0 1 1-5.8 7.5M8 42h25a6 6 0 1 1-5.8 7.5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="4"/>
+  </symbol>
+  <symbol id="snow" viewBox="0 0 64 64">
+    <path d="M14 33h35a10 10 0 0 0 .4-20A15.5 15.5 0 0 0 20 10.6 11.4 11.4 0 0 0 14 33Z" fill="currentColor"/>
+    <path d="M21 43v11m-5.5-8 11 5m0-5-11 5m25-8v11m-5.5-8 11 5m0-5-11 5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.5"/>
+  </symbol>
+</svg>

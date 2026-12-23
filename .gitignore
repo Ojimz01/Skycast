@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+jspm_packages/
+bower_components/
+
+# Local environment files and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+.service-account.json
+
+# Build output and caches
+dist/
+build/
+out/
+.cache/
+.parcel-cache/
+.vite/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Vercel local artifacts
+.vercel/
+.now/
+.vercelignore.local
+
+# Temporary and editor files
+*.tmp
+*.temp
+*.bak
+*.swp
+*~
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

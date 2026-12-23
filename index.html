@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f8fc">
+    <meta name="description" content="Skycast weather dashboard — a clear look at the forecast.">
+    <title>Skycast — Weather, made clear</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/weather-api.js" defer></script>
+    <script src="js/app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to weather dashboard</a>
+    <div class="page-shell">
+      <header class="site-header">
+        <a class="brand" href="#main-content" aria-label="Skycast home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg><use href="assets/icons/weather-icons.svg#brand-cloud"></use></svg>
+          </span>
+          <span class="brand-copy">
+            <span class="brand-name">skycast</span>
+            <span class="brand-tagline">A little clarity in every forecast</span>
+          </span>
+        </a>
+        <nav class="main-nav" aria-label="Main navigation">
+          <a href="#current">Today</a>
+          <a href="#forecast">Forecast</a>
+          <a href="#details">Details</a>
+        </nav>
+        <label class="theme-control">
+          <svg aria-hidden="true"><use href="assets/icons/weather-icons.svg#theme"></use></svg>
+          <span class="visually-hidden">Colour theme</span>
+          <select id="theme-select" aria-label="Colour theme">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+      </header>
+
+      <main id="main-content">
+        <section class="welcome-row" aria-labelledby="page-title">
+          <div>
+            <p class="eyebrow">YOUR WEATHER, AT A GLANCE</p>
+            <h1 id="page-title">A brighter look at<br class="mobile-break"> what’s outside.</h1>
+            <p class="intro-copy">A calm, clear forecast to help you plan your day.</p>
+          </div>
+          <div class="data-note">
+            <span class="data-dot" aria-hidden="true"></span>
+            <span>Live weather <span class="data-note-sub">· Open-Meteo</span></span>
+          </div>
+        </section>
+
+        <section class="search-panel" aria-label="Search cities worldwide">
+          <form id="search-form" role="search" novalidate>
+            <label class="search-field" for="city-search">
+              <svg aria-hidden="true"><use href="assets/icons/weather-icons.svg#search"></use></svg>
+              <input id="city-search" name="city" type="search" placeholder="Search any city…" autocomplete="off" aria-describedby="search-help search-error search-status">
+            </label>
+            <button class="button button-primary" type="submit">Search</button>
+          </form>
+          <p id="search-help" class="search-hint">Search any city worldwide, for example “Tokyo” or “Paris, France”.</p>
+          <p id="search-status" class="search-status" role="status" aria-live="polite" hidden></p>
+          <div id="location-matches" class="location-matches" role="group" aria-label="Other matching locations" hidden></div>
+          <p id="search-error" class="form-error" role="alert" hidden></p>
+        </section>
+
+        <div id="weather-error" class="weather-error" role="alert" hidden>
+          <div>
+            <p class="weather-error-title" id="weather-error-title">Weather unavailable</p>
+            <p class="weather-error-message" id="weather-error-message"></p>
+          </div>
+          <button class="button button-primary" type="button" id="retry-button">Retry</button>
+        </div>
+
+        <section id="current" class="current-card panel" aria-labelledby="current-heading">
+          <div class="current-main">
+            <div class="current-location">
+              <div>
+                <p class="eyebrow">CURRENT WEATHER</p>
+                <h2 id="current-heading"><span id="city-name">Loading…</span><span class="country-code" id="country-code" hidden></span></h2>
+                <p class="local-time" id="local-time">Fetching live weather…</p>
+              </div>
+              <span class="live-badge" id="live-badge"><span aria-hidden="true"></span> LIVE</span>
+            </div>
+            <div class="temperature-row">
+              <span class="weather-icon current-icon" id="current-icon" aria-hidden="true"></span>
+              <div class="temperature-block">
+                <p class="temperature" id="current-temperature">—</p>
+                <p class="condition" id="current-condition">Loading current conditions…</p>
+              </div>
+            </div>
+            <div class="current-summary">
+              <span>Feels like <strong id="feels-like">—</strong></span>
+              <span class="summary-divider" aria-hidden="true"></span>
+              <span>H <strong id="high-temperature">—</strong></span>
+              <span class="summary-divider" aria-hidden="true"></span>
+              <span>L <strong id="low-temperature">—</strong></span>
+            </div>
+          </div>
+          <div class="current-art" aria-hidden="true">
+            <span class="art-orbit orbit-one"></span>
+            <span class="art-orbit orbit-two"></span>
+            <svg class="hero-weather-icon"><use id="hero-icon-use" href="assets/icons/weather-icons.svg#partly-cloudy"></use></svg>
+          </div>
+          <div class="unit-switch" role="group" aria-label="Temperature units">
+            <span>Units</span>
+            <button type="button" class="unit-button is-selected" data-unit="celsius" aria-pressed="true">°C</button>
+            <button type="button" class="unit-button" data-unit="fahrenheit" aria-pressed="false">°F</button>
+          </div>
+        </section>
+
+        <section id="details" class="section-block" aria-labelledby="details-heading">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">THE LITTLE DETAILS</p>
+              <h2 id="details-heading">Today’s conditions</h2>
+            </div>
+          </div>
+          <div class="details-grid" id="details-grid"></div>
+        </section>
+
+        <section id="forecast" class="section-block" aria-labelledby="forecast-heading">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">UP NEXT</p>
+              <h2 id="forecast-heading">5-day forecast</h2>
+            </div>
+            <span class="section-caption">Live 5-day outlook</span>
+          </div>
+          <div class="forecast-grid" id="forecast-grid"></div>
+        </section>
+
+        <section id="recent" class="recent-section section-block" aria-labelledby="recent-heading">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">PICK UP WHERE YOU LEFT OFF</p>
+              <h2 id="recent-heading">Recent searches</h2>
+            </div>
+          </div>
+          <div id="recent-searches" class="recent-searches">
+            <p class="empty-recent">Your recent city searches will appear here.</p>
+          </div>
+        </section>
+      </main>
+
+      <footer class="site-footer">
+        <span class="footer-brand">skycast</span>
+        <span>Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> · Forecasts are estimates.</span>
+      </footer>
+    </div>
+  </body>
+</html>
