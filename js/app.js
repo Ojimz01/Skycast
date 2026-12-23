@@ -51,6 +51,7 @@
     searchInput: document.querySelector("#city-search"),
     searchError: document.querySelector("#search-error"),
     searchStatus: document.querySelector("#search-status"),
+    suggestions: document.querySelector("#suggestions"),
     locationMatches: document.querySelector("#location-matches"),
     weatherError: document.querySelector("#weather-error"),
     weatherErrorTitle: document.querySelector("#weather-error-title"),
@@ -83,8 +84,12 @@
   let lastAttemptedLocation = DEFAULT_LOCATION;
   let lastFailedQuery = null;
   let currentMatches = [];
+  let currentSuggestions = [];
   let recentCities = readStoredRecent();
   let activeController = null;
+  let suggestionController = null;
+  let suggestionTimer = null;
+  let suggestionSequence = 0;
   let requestSequence = 0;
 
   function readStoredUnit() {
@@ -375,8 +380,13 @@
     elements.localTime.textContent = observedTime
       ? `${region ? `${region} · ` : ""}Local time ${observedTime}`
       : `${region || "Live conditions"}`;
+    const stateNote = currentLocation.type === "state" || currentLocation.featureCode === "ADM1"
+      ? " · State weather is sampled at the capital's coordinates"
+      : "";
     if (currentWeather.timezone) {
-      elements.localTime.title = `Time zone: ${currentWeather.timezone}`;
+      elements.localTime.title = `Time zone: ${currentWeather.timezone}${stateNote}`;
+    } else if (stateNote) {
+      elements.localTime.title = stateNote.trim();
     } else {
       elements.localTime.removeAttribute("title");
     }
@@ -418,6 +428,82 @@
     renderRecentSearches();
   }
 
+  function locationMeta(location) {
+    const region = [location.admin1, location.countryCode || location.country]
+      .filter(Boolean)
+      .join(", ");
+    const type = API.locationTypeLabel(location);
+    return type ? `${region ? `${region} · ` : ""}${type}` : region;
+  }
+
+  function hideSuggestions() {
+    suggestionSequence += 1;
+    clearTimeout(suggestionTimer);
+    suggestionTimer = null;
+    if (suggestionController) suggestionController.abort();
+    suggestionController = null;
+    currentSuggestions = [];
+    elements.suggestions.hidden = true;
+    elements.suggestions.innerHTML = "";
+  }
+
+  function renderSuggestions(locations) {
+    currentSuggestions = locations;
+    if (locations.length === 0) {
+      elements.suggestions.innerHTML = '<p class="suggestion-empty">No matching locations found. Try a city, town, state or country name.</p>';
+      elements.suggestions.hidden = false;
+      return;
+    }
+    elements.suggestions.innerHTML = locations.map((location, index) => {
+      const meta = locationMeta(location);
+      return `<button class="suggestion-item" type="button" data-suggestion-index="${index}" aria-label="Show weather for ${escapeHtml([location.name, meta].filter(Boolean).join(", "))}">
+        <span class="suggestion-name">${escapeHtml(location.name)}</span>
+        ${meta ? `<span class="suggestion-meta">${escapeHtml(meta)}</span>` : ""}
+      </button>`;
+    }).join("");
+    elements.suggestions.hidden = false;
+  }
+
+  function loadSuggestions(value) {
+    clearTimeout(suggestionTimer);
+    const trimmed = String(value || "").trim();
+    if (trimmed.length < 2) {
+      hideSuggestions();
+      return;
+    }
+    if (suggestionController) suggestionController.abort();
+    suggestionController = new AbortController();
+    const runId = ++suggestionSequence;
+    const signal = suggestionController.signal;
+    suggestionTimer = setTimeout(async () => {
+      try {
+        const result = await API.searchLocations(trimmed, { signal, limit: 6 });
+        if (runId !== suggestionSequence) return;
+        renderSuggestions(result.locations);
+      } catch (error) {
+        if (runId !== suggestionSequence || error.skycastType === "cancelled") return;
+        renderSuggestions([]);
+      }
+    }, 220);
+  }
+
+  async function selectSuggestion(index) {
+    const location = currentSuggestions[index];
+    if (!location) return;
+    const alternatives = currentSuggestions;
+    hideSuggestions();
+    const { runId, signal } = beginRequest();
+    hideErrors();
+    elements.locationMatches.hidden = true;
+    elements.locationMatches.innerHTML = "";
+    clearWeatherDisplay();
+    await loadWeatherForLocation(location, { runId, signal, recordRecent: true, clearInput: true });
+    if (runId === requestSequence && currentWeather) {
+      renderLocationMatches(alternatives, location);
+    }
+    document.querySelector("#current").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   function renderLocationMatches(locations, selected) {
     currentMatches = locations;
     const alternatives = locations
@@ -431,8 +517,8 @@
     }
 
     elements.locationMatches.innerHTML = `<span class="location-matches-label">Other matches:</span>${alternatives.map((location) => {
-      const details = [location.admin1, location.countryCode].filter(Boolean).join(", ");
-      const label = details ? `${location.name}, ${details}` : location.name;
+      const meta = locationMeta(location);
+      const label = meta ? `${location.name}, ${meta}` : location.name;
       return `<button class="location-match" type="button" data-match-id="${escapeHtml(location.id)}" aria-label="Show weather for ${escapeHtml(label)}">${escapeHtml(label)}</button>`;
     }).join("")}`;
     elements.locationMatches.hidden = false;
@@ -497,6 +583,7 @@
       return;
     }
 
+    hideSuggestions();
     currentMatches = [];
     lastFailedQuery = trimmed;
     const { runId, signal } = beginRequest();
@@ -578,6 +665,23 @@
       elements.searchError.hidden = true;
       elements.searchInput.removeAttribute("aria-invalid");
     }
+    loadSuggestions(elements.searchInput.value);
+  });
+
+  elements.suggestions.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-suggestion-index]");
+    if (!button) return;
+    selectSuggestion(Number(button.dataset.suggestionIndex));
+  });
+
+  document.addEventListener("click", (event) => {
+    if (!elements.suggestions.hidden && !event.target.closest(".search-panel")) {
+      hideSuggestions();
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !elements.suggestions.hidden) hideSuggestions();
   });
 
   elements.recentSearches.addEventListener("click", (event) => {
@@ -586,6 +690,7 @@
     const location = recentCities.find((city) => city.id === button.dataset.locationId);
     if (!location) return;
 
+    hideSuggestions();
     const { runId, signal } = beginRequest();
     hideErrors();
     elements.locationMatches.hidden = true;
@@ -601,6 +706,7 @@
     const match = currentMatches.find((item) => item.id === button.dataset.matchId);
     if (!match) return;
 
+    hideSuggestions();
     const { runId, signal } = beginRequest();
     hideErrors();
     elements.locationMatches.hidden = true;
@@ -614,6 +720,7 @@
       searchCity(lastFailedQuery);
       return;
     }
+    hideSuggestions();
     const { runId, signal } = beginRequest();
     hideErrors();
     elements.locationMatches.hidden = true;

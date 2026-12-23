@@ -7,6 +7,12 @@
 
   const GEOCODING_ENDPOINT = "https://geocoding-api.open-meteo.com/v1/search";
   const FORECAST_ENDPOINT = "https://api.open-meteo.com/v1/forecast";
+  // Curated Nigerian states, FCT, cities and towns with real Open-Meteo coordinates.
+  // GeoNames (which powers Open-Meteo Geocoding) does not index Nigerian state
+  // names as searchable places, so those administrative names need a local index.
+  const NIGERIA_GAZETTEER = Array.isArray(global.SkycastNigeriaLocations)
+    ? global.SkycastNigeriaLocations
+    : [];
   // Open-Meteo can occasionally take longer than 10 seconds to respond on
   // some networks, so allow more time and retry transient failures once.
   const REQUEST_TIMEOUT_MS = 20000;
@@ -175,7 +181,14 @@
     throw lastError;
   }
 
-  function toLocation(result) {
+  function normalizeMatch(value) {
+    return normalizeName(value)
+      .replace(/[^a-z0-9 ]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function toLocation(result, source) {
     if (!result || !Number.isFinite(result.latitude) || !Number.isFinite(result.longitude)) {
       return null;
     }
@@ -183,87 +196,247 @@
       id: result.id != null ? String(result.id) : `${result.latitude},${result.longitude}`,
       name: stringOrNull(result.name) || "Unknown location",
       country: stringOrNull(result.country) || "",
-      countryCode: stringOrNull(result.country_code) || "",
+      countryCode: stringOrNull(result.countryCode != null ? result.countryCode : result.country_code) || "",
       admin1: stringOrNull(result.admin1) || "",
+      admin2: stringOrNull(result.admin2) || "",
       latitude: result.latitude,
-      longitude: result.longitude
+      longitude: result.longitude,
+      timezone: stringOrNull(result.timezone) || "",
+      featureCode: stringOrNull(result.featureCode != null ? result.featureCode : result.feature_code) || "",
+      population: numberOrNull(result.population) || 0,
+      type: result.type === "state" ? "state" : "place",
+      source: source || "geocoding"
     };
   }
 
-  function normalizeCountryHint(value) {
-    const normalized = normalizeName(value);
-    const aliases = {
-      uk: "united kingdom",
-      gb: "united kingdom",
-      "u k": "united kingdom",
-      usa: "united states",
-      us: "united states",
-      "u s": "united states",
-      "u s a": "united states",
-      uae: "united arab emirates"
-    };
-    return aliases[normalized] || normalized;
+  function locationTypeLabel(location) {
+    if (!location) return "";
+    if (location.type === "state" || location.featureCode === "ADM1") return "State";
+    if (location.featureCode === "PCLI") return "Country";
+    if (location.featureCode === "PPLC") return "Capital city";
+    if (location.featureCode === "PPLA") return "State capital";
+    if (location.featureCode === "PPLA2") return "Regional capital";
+    if (location.featureCode === "PPLA3" || location.featureCode === "PPLA4") return "Administrative seat";
+    if (/^PPL/.test(location.featureCode)) {
+      if (location.population >= 100000) return "City";
+      if (location.population >= 10000) return "Town";
+      return "Locality";
+    }
+    return "";
   }
 
-  function matchesCountryHint(location, countryHint) {
-    if (!countryHint) return false;
-    const hint = normalizeCountryHint(countryHint);
-    if (!hint) return false;
-    const country = normalizeName(location.country);
-    const code = normalizeName(location.countryCode);
-    const admin1 = normalizeName(location.admin1);
-    return country === hint || code === hint || country.includes(hint) || hint.includes(country) || admin1 === hint;
+  // Country qualifiers that Open-Meteo accepts as comma suffixes but that we
+  // also want to translate into the unambiguous countryCode API parameter.
+  // Two-letter codes like "CA" are intentionally omitted: they can be US state
+  // abbreviations (e.g. "Los Angeles, CA"), where Open-Meteo gives admin1 priority.
+  const COUNTRY_CODE_ALIASES = {
+    uk: "GB", gb: "GB", britain: "GB", "great britain": "GB", "united kingdom": "GB",
+    usa: "US", us: "US", "united states": "US", "united states of america": "US", america: "US",
+    uae: "AE", "united arab emirates": "AE",
+    nigeria: "NG", ng: "NG",
+    "south africa": "ZA", za: "ZA",
+    "new zealand": "NZ", nz: "NZ",
+    australia: "AU", au: "AU",
+    canada: "CA",
+    japan: "JP", jp: "JP",
+    france: "FR", fr: "FR",
+    germany: "DE", de: "DE",
+    india: "IN", in: "IN",
+    china: "CN", cn: "CN",
+    egypt: "EG", eg: "EG",
+    kenya: "KE", ke: "KE",
+    singapore: "SG", sg: "SG",
+    ghana: "GH", gh: "GH"
+  };
+
+  const NIGERIA_STATE_NAMES = [
+    ...NIGERIA_GAZETTEER
+      .filter((entry) => entry.type === "state")
+      .map((entry) => normalizeMatch(entry.name.replace(/\s*\(FCT\)$/, "").replace(/\s+State$/, ""))),
+    "fct"
+  ];
+
+  function isPlaceFeature(featureCode) {
+    if (!featureCode) return true;
+    return /^(PPL|PCLI|ADM)/i.test(featureCode);
   }
 
-  function scoreLocation(location, queryName, countryHint) {
-    const exactName = normalizeName(location.name) === normalizeName(queryName);
-    const countryMatch = matchesCountryHint(location, countryHint);
-    const population = typeof location.population === "number" ? location.population : 0;
-    return (exactName ? 1000000 : 0) + (countryMatch ? 500000 : 0) + population;
+  function matchesHintText(location, hint) {
+    const h = normalizeMatch(hint);
+    if (!h) return false;
+    const candidates = [h];
+    if (COUNTRY_CODE_ALIASES[h]) candidates.push(normalizeMatch(COUNTRY_CODE_ALIASES[h]));
+    const country = normalizeMatch(location.country);
+    const code = normalizeMatch(location.countryCode);
+    const admin1 = normalizeMatch(location.admin1);
+    return candidates.some((candidate) =>
+      country === candidate || code === candidate || country.includes(candidate) ||
+      candidate.includes(country) || admin1 === candidate || admin1.includes(candidate)
+    );
   }
 
-  async function lookupLocations(name, signal) {
+  function stateLabelFor(text) {
+    const q = normalizeMatch(text);
+    if (!q) return "";
+    const base = q.replace(/\s+state$/, "")
+      .replace(/\bfct\b/, "federal capital territory")
+      .trim();
+    const entry = NIGERIA_GAZETTEER.find((item) => {
+      if (item.type !== "state") return false;
+      const itemBase = normalizeMatch(item.name.replace(/\s*\(FCT\)$/, "").replace(/\s+State$/, ""));
+      return itemBase === base || normalizeMatch(item.name) === q;
+    });
+    return entry ? entry.admin1 : "";
+  }
+
+  function gazetteerMatches(queryName) {
+    const q = normalizeMatch(queryName);
+    if (q.length < 2) return [];
+    return NIGERIA_GAZETTEER
+      .filter((entry) => {
+        const name = normalizeMatch(entry.name);
+        const base = normalizeMatch(entry.name.replace(/\s*\(FCT\)$/, "").replace(/\s+State$/, ""));
+        const stateForm = q === `${base} state` || q === `${base} fct` || q === `${base} state fct`;
+        return name === q || name.startsWith(q) || base === q || base.startsWith(q) || stateForm;
+      })
+      .map((entry) => toLocation(entry, "gazetteer"));
+  }
+
+  function dedupeLocations(locations) {
+    const seenIds = new Set();
+    const seenCoords = new Set();
+    return locations.filter((location) => {
+      if (!location) return false;
+      const name = normalizeMatch(location.name);
+      const coordKey = `${location.latitude.toFixed(3)},${location.longitude.toFixed(3)},${name}`;
+      if (seenIds.has(location.id) || seenCoords.has(coordKey)) return false;
+      seenIds.add(location.id);
+      seenCoords.add(coordKey);
+      return true;
+    });
+  }
+
+  function scoreLocation(location, context) {
+    const q = normalizeMatch(context.queryName);
+    const name = normalizeMatch(location.name);
+    const base = normalizeMatch(location.name.replace(/\s*\(FCT\)$/, "").replace(/\s+State$/, ""));
+    const exactName = name === q || base === q;
+    const prefix = name.startsWith(q) || base.startsWith(q);
+    const stateMatch = context.stateBonus > 0 && NIGERIA_STATE_NAMES.includes(q) &&
+      (location.type === "state" || location.featureCode === "ADM1") &&
+      (base === q || name.startsWith(q) || (q === "fct" && name.endsWith("fct")));
+    const countryHintMatch = context.qualifier ? matchesHintText(location, context.qualifier) : false;
+    const population = Math.min(location.population || 0, 10000000);
+
+    let score = population / 10000;
+    if (exactName) score += 1200000;
+    else if (prefix) score += 300000;
+    if (stateMatch) score += context.stateBonus;
+    if (countryHintMatch) score += 600000;
+    if (context.countryCode && location.countryCode === context.countryCode) score += 400000;
+    if (context.nigeriaQuery) {
+      score += location.countryCode === "NG" ? 700000 : -1500000;
+    }
+    if (location.type === "state") score += context.hasExactCity ? -400000 : 200000;
+    if (context.stateQuery && location.source === "gazetteer" && location.type !== "state") score += 600000;
+    if (location.featureCode === "PPLC" || location.featureCode === "PPLA") score += 120000;
+    if (!isPlaceFeature(location.featureCode)) score -= 3000000;
+    if (location.featureCode === "PPLX") score -= 200000;
+    return score;
+  }
+
+  async function lookupLocations(name, options) {
     const url = new URL(GEOCODING_ENDPOINT);
     url.searchParams.set("name", name);
-    url.searchParams.set("count", "8");
+    url.searchParams.set("count", String((options && options.count) || 10));
     url.searchParams.set("language", "en");
     url.searchParams.set("format", "json");
-    const data = await fetchJson(url.toString(), signal);
+    if (options && options.countryCode) {
+      url.searchParams.set("countryCode", options.countryCode);
+    }
+    const data = await fetchJson(url.toString(), options && options.signal);
     return Array.isArray(data.results) ? data.results : [];
   }
 
   async function searchLocations(query, options) {
     const trimmed = String(query || "").trim();
     if (trimmed.length < 2) {
-      throw apiError("invalid-input", "Enter at least two letters of a city name.");
+      throw apiError("invalid-input", "Enter at least two letters of a city, town, state or country name.");
     }
 
     const signal = options && options.signal;
-    const queryName = trimmed.split(",")[0].trim() || trimmed;
-    const countryHint = trimmed.includes(",") ? trimmed.split(",").slice(1).join(",").trim() : "";
+    const limit = Math.min(Math.max((options && options.limit) || 6, 1), 20);
+    // Open-Meteo uses the text between the first and second comma as the
+    // country or admin1 qualifier; additional commas are ignored.
+    const parts = trimmed.split(",");
+    const queryName = parts[0].trim() || trimmed;
+    const qualifier = (parts[1] || "").trim();
+    const qualifierCode = COUNTRY_CODE_ALIASES[normalizeMatch(qualifier)] || "";
+    const nigeriaStateQuery = NIGERIA_STATE_NAMES.includes(normalizeMatch(queryName)) ||
+      NIGERIA_STATE_NAMES.includes(normalizeMatch(qualifier));
+    const stateLabel = stateLabelFor(queryName) || stateLabelFor(qualifier);
+    const nigeriaQuery = nigeriaStateQuery || Boolean(stateLabel) ||
+      (qualifier && (qualifierCode === "NG" || normalizeMatch(qualifier) === "nigeria"));
+    const countryCode = qualifierCode || (nigeriaStateQuery || stateLabel ? "NG" : "");
 
-    let rawResults = await lookupLocations(trimmed, signal);
-
-    // Some inputs like "London, UK" return no results for the full string.
-    // Fall back to the city name, then prefer matches for the hinted country.
-    if (rawResults.length === 0 && countryHint && normalizeName(queryName) !== normalizeName(trimmed)) {
-      rawResults = await lookupLocations(queryName, signal);
+    let rawResults = await lookupLocations(trimmed, { signal, count: 20, countryCode });
+    if (rawResults.length === 0 && countryCode && normalizeMatch(queryName) !== normalizeMatch(trimmed)) {
+      rawResults = await lookupLocations(queryName, { signal, count: 20, countryCode });
+    }
+    // Some "City, Country" forms have no exact qualifier match in GeoNames;
+    // retry with the countryCode filter where known, or unfiltered otherwise.
+    if (rawResults.length === 0 && qualifier && !countryCode) {
+      rawResults = await lookupLocations(queryName, { signal, count: 20 });
     }
 
-    const locations = rawResults
-      .map((result) => ({
-        ...toLocation(result),
-        population: typeof result.population === "number" ? result.population : 0
-      }))
+    const geocoded = rawResults
+      .map((result) => toLocation(result, "geocoding"))
       .filter((location) => location && location.name);
+    const curated = nigeriaQuery || !qualifier || stateLabel ? gazetteerMatches(queryName) : [];
+    if (stateLabel) {
+      // A state search returns the state plus relevant cities/towns inside it,
+      // not unrelated same-named villages in other states.
+      curated.push(...NIGERIA_GAZETTEER
+        .filter((entry) => normalizeMatch(entry.admin1) === normalizeMatch(stateLabel))
+        .map((entry) => toLocation(entry, "gazetteer")));
+    }
+    let locations = dedupeLocations([...curated, ...geocoded]);
+
+    if (stateLabel) {
+      const stateKey = normalizeMatch(stateLabel);
+      const inState = locations.filter((location) => normalizeMatch(location.admin1) === stateKey);
+      if (inState.length > 0) locations = inState;
+    }
+
+    const qNorm = normalizeMatch(queryName);
+    const hasExactCity = locations.some((location) =>
+      location.type !== "state" &&
+      location.countryCode === "NG" &&
+      (location.source === "gazetteer" || location.population >= 10000) &&
+      normalizeMatch(location.name) === qNorm);
+    const context = {
+      queryName, qualifier, countryCode, nigeriaQuery, hasExactCity,
+      stateBonus: hasExactCity ? 0 : 1500000,
+      stateQuery: Boolean(stateLabel)
+    };
+    locations.sort((a, b) => scoreLocation(b, context) - scoreLocation(a, context));
+
+    // Drop landmarks (airports, mountains, islands) when enough real places exist.
+    const placesOnly = locations.filter((location) => isPlaceFeature(location.featureCode));
+    if (placesOnly.length > 0) locations = placesOnly;
+
+    // Never silently choose an unrelated country/admin1 when a qualifier was given.
+    if (qualifier && locations.length > 0 &&
+        !locations.some((location) => matchesHintText(location, qualifier))) {
+      locations = [];
+    }
 
     if (locations.length === 0) {
-      throw apiError("not-found", `We couldn't find "${trimmed}". Try a different city name or add a country, for example "Paris, France".`);
+      throw apiError("not-found",
+        `We couldn't find "${trimmed}". Try a city, town or state name, or add a country, for example "Paris, France".`);
     }
 
-    locations.sort((a, b) => scoreLocation(b, queryName, countryHint) - scoreLocation(a, queryName, countryHint));
-    const best = locations[0];
-    return { locations, best };
+    return { locations: locations.slice(0, limit), best: locations[0] };
   }
 
   function normalizeForecast(data) {
@@ -344,6 +517,7 @@
     searchLocations,
     fetchWeather,
     describeWeatherCode,
-    windDirectionLabel
+    windDirectionLabel,
+    locationTypeLabel
   };
 })(window);

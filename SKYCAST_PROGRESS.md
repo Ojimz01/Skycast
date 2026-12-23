@@ -51,4 +51,28 @@
 
 ## Git / deployment
 - Latest deployed before this session: `790201e` (Vercel success).
-- This session: geocoding fallback fix + progress file pending commit/push/deploy verification.
+- `f8b5f0b`: geocoding fallback for `City, Country/abbrev` + progress log; Vercel success.
+
+## Milestone 2 — Complete Nigerian + global location search (this session)
+### Root cause (new issue)
+- Open-Meteo Geocoding is backed by GeoNames, which indexes populated places rather than Nigerian states as searchable `name` entries. Searching `Abia` or `Edo` returned villages named Abia/Edo in DRC, Uganda, Ghana, Benue, Niger, etc.; `Plateau` returned no results at all. Full-string city/country abbreviations (`London, UK`) also returned empty unless translated to a `countryCode` filter.
+
+### Changes
+- `js/nigeria-locations.js` (new): 217 curated entries with real Open-Meteo coordinates — all 36 states + FCT (state coordinates = capital coordinates) and 180 Nigerian cities/towns with canonical state/admin1 labels, feature codes, timezones and populations.
+- `js/weather-api.js`: country-code filter + alias mapping (`UK→GB`, `USA→US`, `UAE→AE`, `NG`, etc.), comma-qualifier validation (never silently picks unrelated country/admin1), gazetteer merge with dedupe and ranking (state/city disambiguation, type labels, in-state filtering), `locationTypeLabel()` export, preserved timeout/retry and forecast normalization.
+- `js/app.js`: debounced (220 ms) live suggestions with independent abort/sequence guards, suggestion selection with atomic loading/error handling and "Other matches", location type metadata in suggestions/matches, state tooltip noting capital-coordinate sampling.
+- `index.html`: load `js/nigeria-locations.js` before `weather-api.js`; `#suggestions` group; updated search hint; visual identity unchanged.
+- `css/style.css`: `.suggestions`, `.suggestion-item`, `.suggestion-name`, `.suggestion-meta`, `.suggestion-empty`, focus style — matches existing palette.
+- `README.md`: documented location search, gazetteer, state capital sampling, file list.
+
+### Tests (Node VM harness loading real project scripts + real Open-Meteo API)
+- All 36 states + FCT + `FCT` alias (38 queries): correct NG state or same-name city, all results inside the correct state, zero unrelated locations.
+- 28 Nigerian cities/towns across states: correct state/admin1, exact coordinates, live weather + `Africa/Lagos` timezone + 5-day forecast.
+- 16 global queries (incl. `London, UK`, `New York, USA`, `Paris, France`, `Dubai, UAE`, `Wellington, New Zealand`, `Los Angeles, California`, country names `Nigeria`/`United Kingdom`/`Japan`): correct country and location type.
+- 3 invalid inputs (`zzzznotacityxyz`, `London, Atlantis`, `a`): clean `not-found`/`invalid-input` errors.
+- Coordinate validation: 9 diverse locations compared `API.fetchWeather` against direct raw Open-Meteo fetch using the selected coordinates — current temp, feels-like, timezone, and daily high matched exactly (0 failures).
+- Static checks: `node --check` on all 3 JS files; 26 DOM IDs referenced by `app.js` all present in `index.html`; script load order verified; 11 single-registered event listeners.
+- Browser UI spot check before browser tool removal: typing `Abia` showed suggestion "Abia State / Abia State, NG · State"; clicking it loaded `Abia State` `NG` `LIVE` 81°, 8 detail cards, 5 forecast cards, tooltip noting capital coordinates, no errors.
+
+### Local path note
+- Project folder was moved by user from `C:\\Users\\OJIMZ\\Desktop\\Skycast` to `C:\\Users\\OJIMZ\\Desktop\\OJIMZ's Work\\Skycast` (same Git repo / `main` branch / Vercel project).

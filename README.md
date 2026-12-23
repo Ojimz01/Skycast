@@ -6,8 +6,9 @@ The project is a static site: `index.html` sits at the project root, all styling
 
 ## Features
 
-- Live current conditions and 5-day forecast for any city worldwide via Open-Meteo.
-- City search with alternative location matches for ambiguous names.
+- Live current conditions and 5-day forecast for cities, towns, states and countries worldwide via Open-Meteo.
+- Location search with live suggestions as you type, location types (city, town, state, country), and alternative matches for ambiguous names.
+- Complete Nigerian coverage: all 36 states, the Federal Capital Territory (FCT), and 180 Nigerian cities and towns.
 - Celsius / Fahrenheit switch applied consistently to every temperature.
 - System, Light, and Dark colour themes (manual choice saved in local storage).
 - Detail cards for humidity, atmospheric pressure, UV index, wind speed and direction, visibility, precipitation chance, and sunrise/sunset (plus feels-like and daily high/low in the current weather card).
@@ -34,6 +35,7 @@ Skycast/
 ├── css/
 │   └── style.css                   # Layout, theme variables, responsive styles
 ├── js/
+│   ├── nigeria-locations.js        # Curated NG states, FCT, cities & towns (Open-Meteo coordinates)
 │   ├── weather-api.js              # Open-Meteo geocoding + forecast, WMO code mapping
 │   └── app.js                      # State, caching, rendering, units, themes
 └── assets/
@@ -64,13 +66,14 @@ Skycast uses two public Open-Meteo endpoints directly from the browser (no backe
 
 Documentation: [Weather Forecast API](https://open-meteo.com/en/docs) and [Geocoding API](https://open-meteo.com/en/docs/geocoding-api). Weather data is provided by Open-Meteo from national weather services; location data is based on GeoNames.
 
-## How geocoding works
+## How location search works
 
-- Submitting the search form calls the Geocoding API with `name=<query>`, `count=8`, `language=en`, and `format=json`. The query can include a country or admin-area qualifier, for example `Paris, France` or `Berlin, Germany`.
-- Search is triggered only on form submission (not on every keystroke), keeping request volume low.
-- Results are sorted so exact, more populous city matches come first. The best match is loaded immediately, and its city name, country name, and country code are displayed.
-- When several locations match, compact "Other matches" buttons let you switch to a different city with the same or similar name (for example, Wellington in New Zealand versus Wellington in the United States).
-- If no results are returned (or the name is shorter than two characters), a clear inline error explains what to try instead of showing weather for another city.
+- Typing (debounced by 220 ms) and submitting the search form call `js/weather-api.js`, which queries the Open-Meteo Geocoding API with `name=<query>`, `count=20`, `language=en`, and `format=json`, plus `countryCode` for unambiguous country abbreviations such as `UK` → `GB`, `USA` → `US`, and `UAE` → `AE`.
+- Open-Meteo supports `<location>[, <country or admin1>]` and ISO `countryCode` filters. Common abbreviations like `London, UK` are translated to a `countryCode` filter with a city-name fallback when the full string returns no results. A country/admin1 qualifier that matches nothing is rejected rather than silently picking an unrelated place.
+- Nigerian state names are not indexed as searchable places by GeoNames (which powers Open-Meteo Geocoding): searching `Abia` or `Edo` otherwise returned villages in other countries or unrelated same-named villages. `js/nigeria-locations.js` supplies all 36 states, the FCT, and 180 Nigerian cities/towns with coordinates obtained from Open-Meteo Geocoding, merged with live API results and ranked by location type, exact/prefix match, admin area, and population.
+- State searches return the state plus relevant cities and towns inside that state; state weather uses the capital's coordinates (indicated in the location's tooltip). Where a state and a city share a name (e.g. Lagos, Kano), the city is preferred by default and the state is available as an alternative (`Lagos State`, `Kano State`).
+- Suggestions and "Other matches" show the location name, administrative region, country code and location type (State, City, Town, Locality, Capital city, Country) so similarly named places can be distinguished.
+- Selecting a suggestion or submitting loads weather for that exact result's coordinates. If no results are returned (or the name is shorter than two characters), a clear inline error explains what to try instead of showing weather for another city.
 
 ## How weather data is retrieved
 
@@ -88,7 +91,7 @@ Geocoding results are cached for 24 hours and forecast results for 10 minutes in
 
 ## Interactions
 
-- Search any city worldwide using the Open-Meteo Geocoding API; pick from alternative matches when a name is ambiguous.
+- Search cities, towns, states and countries worldwide using live suggestions and the Open-Meteo Geocoding API; pick from alternative matches when a name is ambiguous.
 - Switch between Celsius and Fahrenheit; every displayed temperature uses the same conversion.
 - Choose System, Light, or Dark appearance and follow operating-system theme changes in System mode. Manual selections are saved in local storage.
 - Select a recent city to reload its live weather using saved coordinates. Up to five recent searches are saved in local storage; only city name and coordinates are stored.
@@ -99,6 +102,7 @@ Geocoding results are cached for 24 hours and forecast results for 10 minutes in
 - An internet connection and access to `api.open-meteo.com` and `geocoding-api.open-meteo.com` are required; the dashboard cannot show live weather offline.
 - Open-Meteo's free non-commercial API has usage limits and provides model-based forecasts (estimates), not official observations. Attribution to Open-Meteo is included in the footer.
 - Weather and observation times reflect the most recent model run and the fixed UTC offset returned for the location; daylight-saving transitions within the forecast window are not recalculated client-side.
+- State/FCT entries represent a state-level lookup: their live weather is sampled at the state capital's coordinates (shown in the location tooltip), not averaged across the whole state.
 - Some locations or models may omit optional fields (such as visibility, pressure, UV index, or precipitation probability); those cards display `—`.
 - On very slow connections, each request may take up to 20 seconds and be retried once before an error is shown.
 - No browser geolocation, automatic refresh/polling, or weather alerts. Recent searches and preferences are stored in localStorage and clear if browser site data is cleared.
@@ -140,6 +144,6 @@ The existing Vercel project (`https://skycast-ojimz.vercel.app/`) is connected t
    - **Output Directory**: leave default (project root / `.`).
    - **Install Command**: leave empty (not needed).
    - **Environment Variables**: none required.
-4. Click **Deploy**. Vercel serves `index.html`, `css/style.css`, `js/weather-api.js`, `js/app.js`, and `assets/icons/weather-icons.svg` directly as static files over HTTPS.
+4. Click **Deploy**. Vercel serves `index.html`, `css/style.css`, `js/nigeria-locations.js`, `js/weather-api.js`, `js/app.js`, and `assets/icons/weather-icons.svg` directly as static files over HTTPS.
 
 No `vercel.json`, `package.json`, or build tooling is necessary. After deploying, verify that the live weather dashboard loads, icons render, the °C/°F and theme controls work, and the layout looks right on mobile widths. Future `git push` commits to `main` automatically trigger a new Vercel deployment.

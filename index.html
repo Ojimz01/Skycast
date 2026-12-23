@@ -10,6 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/style.css">
+    <script src="js/nigeria-locations.js" defer></script>
     <script src="js/weather-api.js" defer></script>
     <script src="js/app.js" defer></script>
   </head>
@@ -63,7 +64,8 @@
             </label>
             <button class="button button-primary" type="submit">Search</button>
           </form>
-          <p id="search-help" class="search-hint">Search any city worldwide, for example “Tokyo” or “Paris, France”.</p>
+          <div id="suggestions" class="suggestions" role="group" aria-label="Location suggestions" hidden></div>
+          <p id="search-help" class="search-hint">Search cities, towns, states or countries worldwide, for example “Jos”, “Abia State” or “Tokyo”.</p>
           <p id="search-status" class="search-status" role="status" aria-live="polite" hidden></p>
           <div id="location-matches" class="location-matches" role="group" aria-label="Other matching locations" hidden></div>
           <p id="search-error" class="form-error" role="alert" hidden></p>
