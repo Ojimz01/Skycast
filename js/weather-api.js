@@ -7,7 +7,11 @@
 
   const GEOCODING_ENDPOINT = "https://geocoding-api.open-meteo.com/v1/search";
   const FORECAST_ENDPOINT = "https://api.open-meteo.com/v1/forecast";
-  const REQUEST_TIMEOUT_MS = 10000;
+  // Open-Meteo can occasionally take longer than 10 seconds to respond on
+  // some networks, so allow more time and retry transient failures once.
+  const REQUEST_TIMEOUT_MS = 20000;
+  const MAX_ATTEMPTS = 2;
+  const RETRY_DELAY_MS = 300;
 
   const CURRENT_VARIABLES = [
     "temperature_2m",
@@ -93,11 +97,7 @@
       .toLocaleLowerCase();
   }
 
-  async function fetchJson(url, externalSignal) {
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      throw apiError("offline", "You appear to be offline. Check your internet connection and try again.");
-    }
-
+  async function fetchOnce(url, externalSignal) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     const forwardAbort = () => controller.abort();
@@ -131,6 +131,45 @@
       clearTimeout(timeoutId);
       if (externalSignal) externalSignal.removeEventListener("abort", forwardAbort);
     }
+  }
+
+  function waitBeforeRetry(externalSignal) {
+    return new Promise((resolve, reject) => {
+      if (externalSignal && externalSignal.aborted) {
+        reject(apiError("cancelled", "Request cancelled."));
+        return;
+      }
+      const onAbort = () => {
+        clearTimeout(timeoutId);
+        reject(apiError("cancelled", "Request cancelled."));
+      };
+      const timeoutId = setTimeout(() => {
+        if (externalSignal) externalSignal.removeEventListener("abort", onAbort);
+        resolve();
+      }, RETRY_DELAY_MS);
+      if (externalSignal) externalSignal.addEventListener("abort", onAbort, { once: true });
+    });
+  }
+
+  async function fetchJson(url, externalSignal) {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      throw apiError("offline", "You appear to be offline. Check your internet connection and try again.");
+    }
+
+    let lastError;
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+      try {
+        return await fetchOnce(url, externalSignal);
+      } catch (error) {
+        const retryable = error.skycastType === "timeout" || error.skycastType === "network";
+        if (!retryable || attempt === MAX_ATTEMPTS || (externalSignal && externalSignal.aborted)) {
+          throw error;
+        }
+        lastError = error;
+        await waitBeforeRetry(externalSignal);
+      }
+    }
+    throw lastError;
   }
 
   function toLocation(result) {
