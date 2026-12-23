@@ -190,10 +190,46 @@
     };
   }
 
-  function scoreLocation(location, queryName) {
+  function normalizeCountryHint(value) {
+    const normalized = normalizeName(value);
+    const aliases = {
+      uk: "united kingdom",
+      gb: "united kingdom",
+      "u k": "united kingdom",
+      usa: "united states",
+      us: "united states",
+      "u s": "united states",
+      "u s a": "united states",
+      uae: "united arab emirates"
+    };
+    return aliases[normalized] || normalized;
+  }
+
+  function matchesCountryHint(location, countryHint) {
+    if (!countryHint) return false;
+    const hint = normalizeCountryHint(countryHint);
+    if (!hint) return false;
+    const country = normalizeName(location.country);
+    const code = normalizeName(location.countryCode);
+    const admin1 = normalizeName(location.admin1);
+    return country === hint || code === hint || country.includes(hint) || hint.includes(country) || admin1 === hint;
+  }
+
+  function scoreLocation(location, queryName, countryHint) {
     const exactName = normalizeName(location.name) === normalizeName(queryName);
+    const countryMatch = matchesCountryHint(location, countryHint);
     const population = typeof location.population === "number" ? location.population : 0;
-    return (exactName ? 1000000 : 0) + population;
+    return (exactName ? 1000000 : 0) + (countryMatch ? 500000 : 0) + population;
+  }
+
+  async function lookupLocations(name, signal) {
+    const url = new URL(GEOCODING_ENDPOINT);
+    url.searchParams.set("name", name);
+    url.searchParams.set("count", "8");
+    url.searchParams.set("language", "en");
+    url.searchParams.set("format", "json");
+    const data = await fetchJson(url.toString(), signal);
+    return Array.isArray(data.results) ? data.results : [];
   }
 
   async function searchLocations(query, options) {
@@ -202,27 +238,30 @@
       throw apiError("invalid-input", "Enter at least two letters of a city name.");
     }
 
-    const url = new URL(GEOCODING_ENDPOINT);
-    url.searchParams.set("name", trimmed);
-    url.searchParams.set("count", "8");
-    url.searchParams.set("language", "en");
-    url.searchParams.set("format", "json");
+    const signal = options && options.signal;
+    const queryName = trimmed.split(",")[0].trim() || trimmed;
+    const countryHint = trimmed.includes(",") ? trimmed.split(",").slice(1).join(",").trim() : "";
 
-    const data = await fetchJson(url.toString(), options && options.signal);
-    const rawResults = Array.isArray(data.results) ? data.results : [];
-    const queryName = trimmed.split(",")[0];
+    let rawResults = await lookupLocations(trimmed, signal);
+
+    // Some inputs like "London, UK" return no results for the full string.
+    // Fall back to the city name, then prefer matches for the hinted country.
+    if (rawResults.length === 0 && countryHint && normalizeName(queryName) !== normalizeName(trimmed)) {
+      rawResults = await lookupLocations(queryName, signal);
+    }
+
     const locations = rawResults
       .map((result) => ({
         ...toLocation(result),
         population: typeof result.population === "number" ? result.population : 0
       }))
-      .filter((location) => location.name);
+      .filter((location) => location && location.name);
 
     if (locations.length === 0) {
       throw apiError("not-found", `We couldn't find "${trimmed}". Try a different city name or add a country, for example "Paris, France".`);
     }
 
-    locations.sort((a, b) => scoreLocation(b, queryName) - scoreLocation(a, queryName));
+    locations.sort((a, b) => scoreLocation(b, queryName, countryHint) - scoreLocation(a, queryName, countryHint));
     const best = locations[0];
     return { locations, best };
   }
