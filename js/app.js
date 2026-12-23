@@ -447,6 +447,7 @@
 
   async function loadWeatherForLocation(location, context) {
     const { runId, signal } = context;
+    if (runId !== requestSequence) return;
     lastAttemptedLocation = location;
     lastFailedQuery = null;
     setStatus(`Loading weather for ${location.name}…`);
