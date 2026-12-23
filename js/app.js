@@ -530,6 +530,8 @@
       clearWeatherDisplay();
       setLoadingState(false);
       setStatus("");
+      elements.cityName.textContent = trimmed;
+      elements.localTime.textContent = "Conditions unavailable";
       elements.currentCondition.textContent = "Conditions unavailable";
       setPlaceholder("Weather information is unavailable.");
       if (error.skycastType === "not-found" || error.skycastType === "invalid-input") {
