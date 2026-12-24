@@ -76,3 +76,10 @@
 
 ### Local path note
 - Project folder was moved by user from `C:\\Users\\OJIMZ\\Desktop\\Skycast` to `C:\\Users\\OJIMZ\\Desktop\\OJIMZ's Work\\Skycast` (same Git repo / `main` branch / Vercel project).
+
+### Commit / deployment status
+- Commit: `0bcbf64` ("Add complete Nigerian state/city gazetteer and global location search with live suggestions"), pushed to `origin/main`.
+- Vercel GitHub status for `0bcbf64`: `success` ("Deployment has completed").
+- Production verification (`https://skycast-ojimz.vercel.app/`): deployed scripts served; Node harness against deployed scripts + live Open-Meteo passed 17 queries (Abia, Edo, Plateau, FCT, Jos Plateau State, Aba, Auchi, Lagos State, Umuahia, London UK, New York USA, Tokyo, Dubai UAE, Wellington NZ, Nigeria) + 2 invalid rejections with 0 failures.
+- Browser verification on production: initial Wellington `LIVE`; typing `Abia` showed 6 in-state suggestions with types; selecting `Abia State` loaded `NG` `LIVE` with 8 details, 5 forecast, state tooltip, "Other matches", no errors; `London, UK`, `Jos, Plateau State`, `Abuja, FCT`, `Nigeria` all correct; invalid searches (`zzzznotacityxyz`, `London, Atlantis`) clean `NO DATA` with inline error and no spinner/stale weather; no console errors.
+- Working tree clean apart from untracked `pictures/` (user's own folder, left untouched).
